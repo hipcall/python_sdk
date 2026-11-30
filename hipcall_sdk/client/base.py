@@ -65,7 +65,7 @@ class HipcallBaseClient(ABC):
         :return: Response dict if status is OK.
         :raises HipcallAPIException: If status code is not OK.
         """
-        if status_code in [200, 201]:
+        if status_code in [200, 201, 202]:
             return content
 
         if status_code == 204:

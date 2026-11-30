@@ -93,7 +93,7 @@ def response_for(method):
 
 
 def test_endpoint_list_is_complete():
-    assert len(ENDPOINTS) >= 100
+    assert len(ENDPOINTS) >= 190
     async_endpoints = {
         name
         for name, _ in inspect.getmembers(AsyncClient, inspect.isfunction)
