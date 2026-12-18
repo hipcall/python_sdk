@@ -10,6 +10,9 @@ from hipcall_sdk.models import (
     ActivityTypeListResponse,
     AnnouncementCallCreate,
     AnnouncementCallResponse,
+    AnnouncementCreate,
+    AnnouncementListResponse,
+    AnnouncementResponse,
     AppInstallationSettingsResponse,
     AppInstallationSettingsUpdate,
     AttributionCreate,
@@ -45,13 +48,18 @@ from hipcall_sdk.models import (
     CustomerPortalSessionCreate,
     CustomerPortalSessionResponse,
     CustomFieldDefinitionListResponse,
+    DealAutomaticActionsUpdate,
     DealCreate,
     DealEndCreate,
     DealEndRemove,
     DealEndUpdate,
+    DealLineEndEarlyCancel,
+    DealLineEndEarlyCreate,
     DealLineItemsReplace,
     DealListResponse,
     DealLostRequest,
+    DealPaymentTermsResponse,
+    DealPaymentTermsUpdate,
     DealReopenRequest,
     DealResponse,
     DealStageUpdate,
@@ -69,6 +77,17 @@ from hipcall_sdk.models import (
     ExtensionResponse,
     GreetingListResponse,
     GreetingResponse,
+    IdeaCommentCreate,
+    IdeaCommentResponse,
+    IdeaCreate,
+    IdeaListResponse,
+    IdeaMergeCreate,
+    IdeaPublishRequest,
+    IdeaResponse,
+    IdeaStatusUpdate,
+    IdeaTicketLinkCreate,
+    IdeaUpdate,
+    IdeaVoteCreate,
     InboxListResponse,
     InboxResponse,
     InboxUpdate,
@@ -2168,3 +2187,183 @@ class Client(HipcallBaseClient):
         response = self.session.post(url, json=payload)
         data = self.handle_response(response.status_code, self.load_json(response.text))
         return WebhookResendRangeResponse(**data)
+
+    # ==========================================
+    # SALES: DEAL PAYMENT TERMS & LINE EARLY END
+    # ==========================================
+
+    def set_deal_automatic_actions(
+        self, deal_id: int, body: DealAutomaticActionsUpdate
+    ) -> DealPaymentTermsResponse:
+        """Set a deal's automatic actions."""
+        url = f"{self.base_url}/api/v3/deals/{deal_id}/automatic-actions"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.put(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return DealPaymentTermsResponse(**data)
+
+    def set_deal_payment_terms(
+        self, deal_id: int, body: DealPaymentTermsUpdate
+    ) -> DealPaymentTermsResponse:
+        """Set a deal's payment terms."""
+        url = f"{self.base_url}/api/v3/deals/{deal_id}/payment-terms"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.put(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return DealPaymentTermsResponse(**data)
+
+    def end_deal_line_early(
+        self, deal_id: int, line_id: int, body: DealLineEndEarlyCreate
+    ) -> DealResponse:
+        """End a deal line early."""
+        url = f"{self.base_url}/api/v3/deals/{deal_id}/line-items/{line_id}/end-early"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return DealResponse(**data)
+
+    def cancel_deal_line_early_end(
+        self,
+        deal_id: int,
+        line_id: int,
+        body: DealLineEndEarlyCancel | None = None,
+    ) -> DealResponse:
+        """Remove a deal line's early end."""
+        url = f"{self.base_url}/api/v3/deals/{deal_id}/line-items/{line_id}/end-early/cancel"
+        payload = body.model_dump(mode="json", exclude_unset=True) if body else {}
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return DealResponse(**data)
+
+    # ==========================================
+    # FEEDBACK (IDEAS & ANNOUNCEMENTS)
+    # ==========================================
+
+    def get_idea_announcements(
+        self, limit: int = 20, offset: int = 0
+    ) -> AnnouncementListResponse:
+        """List feedback board announcements."""
+        url = f"{self.base_url}/api/v3/idea-announcements"
+        params = self.build_params(limit=limit, offset=offset)
+        response = self.session.get(url, params=params)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return AnnouncementListResponse(**data)
+
+    def create_idea_announcement(
+        self, body: AnnouncementCreate
+    ) -> AnnouncementResponse:
+        """Create a draft feedback board announcement."""
+        url = f"{self.base_url}/api/v3/idea-announcements"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return AnnouncementResponse(**data)
+
+    def publish_idea_announcement(
+        self, announcement_id: int, body: IdeaPublishRequest
+    ) -> AnnouncementResponse:
+        """Publish a feedback board announcement."""
+        url = f"{self.base_url}/api/v3/idea-announcements/{announcement_id}/publish"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return AnnouncementResponse(**data)
+
+    def get_ideas(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+        q: str | None = None,
+        type: str | None = None,
+        status: str | None = None,
+        topic_id: int | None = None,
+        sort: str | None = None,
+    ) -> IdeaListResponse:
+        """List feedback board ideas."""
+        url = f"{self.base_url}/api/v3/ideas"
+        params = self.build_params(
+            limit=limit,
+            offset=offset,
+            q=q,
+            type=type,
+            status=status,
+            topic_id=topic_id,
+            sort=sort,
+        )
+        response = self.session.get(url, params=params)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaListResponse(**data)
+
+    def create_idea(self, body: IdeaCreate) -> IdeaResponse:
+        """Create a feedback board idea."""
+        url = f"{self.base_url}/api/v3/ideas"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaResponse(**data)
+
+    def get_idea(self, idea_id: int) -> IdeaResponse:
+        """Get a feedback board idea."""
+        url = f"{self.base_url}/api/v3/ideas/{idea_id}"
+        response = self.session.get(url)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaResponse(**data)
+
+    def update_idea(self, idea_id: int, body: IdeaUpdate) -> IdeaResponse:
+        """Update a feedback board idea."""
+        url = f"{self.base_url}/api/v3/ideas/{idea_id}"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.patch(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaResponse(**data)
+
+    def create_idea_comment(
+        self, idea_id: int, body: IdeaCommentCreate
+    ) -> IdeaCommentResponse:
+        """Add a comment to an idea."""
+        url = f"{self.base_url}/api/v3/ideas/{idea_id}/comments"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaCommentResponse(**data)
+
+    def merge_idea(self, idea_id: int, body: IdeaMergeCreate) -> IdeaResponse:
+        """Mark an idea as a duplicate and merge it into another idea."""
+        url = f"{self.base_url}/api/v3/ideas/{idea_id}/merge"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaResponse(**data)
+
+    def set_idea_status(self, idea_id: int, body: IdeaStatusUpdate) -> IdeaResponse:
+        """Set an idea's status."""
+        url = f"{self.base_url}/api/v3/ideas/{idea_id}/status"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaResponse(**data)
+
+    def link_idea_ticket(
+        self, idea_id: int, body: IdeaTicketLinkCreate
+    ) -> IdeaResponse:
+        """Add a ticket link to an idea."""
+        url = f"{self.base_url}/api/v3/ideas/{idea_id}/tickets"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaResponse(**data)
+
+    def unlink_idea_ticket(self, idea_id: int, ticket_id: int) -> IdeaResponse:
+        """Remove a ticket link from an idea."""
+        url = f"{self.base_url}/api/v3/ideas/{idea_id}/tickets/{ticket_id}"
+        response = self.session.delete(url)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaResponse(**data)
+
+    def vote_idea(self, idea_id: int, body: IdeaVoteCreate) -> IdeaResponse:
+        """Add a vote to an idea on behalf of a customer."""
+        url = f"{self.base_url}/api/v3/ideas/{idea_id}/votes"
+        payload = body.model_dump(mode="json", exclude_unset=True)
+        response = self.session.post(url, json=payload)
+        data = self.handle_response(response.status_code, self.load_json(response.text))
+        return IdeaResponse(**data)

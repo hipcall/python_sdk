@@ -662,6 +662,7 @@ class Disposition(BaseModel):
     order: int
     active: bool
     description: str | None = None
+    team_ids: list[int] | None = None
 
 
 class DispositionListResponse(BaseModel):
@@ -857,6 +858,11 @@ class ProcedureResponse(BaseModel):
     data: ProcedureDetail
 
 
+class DealLineItemInstallment(BaseModel):
+    on: Date
+    amount: float
+
+
 class DealLineItem(BaseModel):
     id: int
     name: str
@@ -870,9 +876,12 @@ class DealLineItem(BaseModel):
     communications_tax_rate: float | None = None
     discount_type: str | None = None
     discount_value: float | None = None
+    ended_early_on: Date | None = None
+    ended_early_reason: str | None = None
     ends_on: Date | None = None
     excise_duty_type: str | None = None
     excise_duty_value: float | None = None
+    installments: list[DealLineItemInstallment] | None = None
     position: int | None = None
     product: dict[str, Any] | None = None
     product_id: int | None = None
@@ -897,12 +906,36 @@ class DealAutoPay(BaseModel):
     source: str | None = None
 
 
+class DealAutomaticActions(BaseModel):
+    enabled: bool
+    follows_deal_id: int | None = None
+    off_since: datetime | None = None
+    reason: str | None = None
+
+
+class DealPaymentTermsLastDay(BaseModel):
+    mode: str
+    day: int | None = None
+    days: int | None = None
+
+
+class DealPaymentTermsRequestRule(BaseModel):
+    mode: str
+    days: int
+
+
+class DealPaymentTerms(BaseModel):
+    last_day: DealPaymentTermsLastDay | None = None
+    request: DealPaymentTermsRequestRule | None = None
+
+
 class DealCollectionNextAction(BaseModel):
     on: Date | None = None
     type: str | None = None
 
 
 class DealCollection(BaseModel):
+    automatic_actions: bool | None = None
     currency: str | None = None
     next_action: DealCollectionNextAction | None = None
     next_due_on: Date | None = None
@@ -910,6 +943,40 @@ class DealCollection(BaseModel):
     pause_ends_on: Date | None = None
     paused_on: Date | None = None
     status: str | None = None
+
+
+class PaymentDifferenceSource(BaseModel):
+    id: int
+    origin_deal_id: int | None = None
+    line_item_id: int | None = None
+    line_name: str | None = None
+    billing_frequency: str | None = None
+    days: int | None = None
+    period_days: int | None = None
+    period_start: Date | None = None
+    period_end: Date | None = None
+    old_amount: float | None = None
+    new_amount: float | None = None
+    quantity_before: float | None = None
+    quantity_after: float | None = None
+    reason: str | None = None
+    source_due_id: int | None = None
+
+
+class DealCredit(BaseModel):
+    id: int
+    amount: float
+    currency: str
+    origin_deal_id: int | None = None
+    remaining_amount: float | None = None
+    difference: PaymentDifferenceSource | None = None
+
+
+class PendingDifference(PaymentDifferenceSource):
+    amount: float | None = None
+    currency: str | None = None
+    remaining_amount: float | None = None
+    created_at: datetime | None = None
 
 
 class PaymentFulfillment(BaseModel):
@@ -938,11 +1005,15 @@ class PaymentDueItem(BaseModel):
     payable_amount: float
     code: str | None = None
     communications_tax_rate: float | None = None
+    credit_id: int | None = None
     deal_line_item_id: int | None = None
+    difference: PaymentDifferenceSource | None = None
     discount_type: str | None = None
     discount_value: float | None = None
     excise_duty_type: str | None = None
     excise_duty_value: float | None = None
+    installment: dict[str, int] | None = None
+    kind: str | None = None
     period_start: Date | None = None
     period_end: Date | None = None
     position: int | None = None
@@ -971,8 +1042,14 @@ class PaymentDue(BaseModel):
     fulfillments: list[PaymentFulfillment] = []
     items: list[PaymentDueItem] = []
     before_start: bool | None = None
+    edit_reason: str | None = None
+    edited_from_due_on: Date | None = None
+    edited_from_payable_amount: float | None = None
     external_id: str | None = None
     issued_on: Date | None = None
+    kind: str | None = None
+    locked: bool | None = None
+    locked_at: datetime | None = None
     paid_amount: float | None = None
     prior_settlement: str | None = None
     refund_closed_amount: float | None = None
@@ -1031,10 +1108,14 @@ class Deal(BaseModel):
 class DealDetail(Deal):
     amount_source: str | None = None
     auto_pay: DealAutoPay | None = None
+    automatic_actions: DealAutomaticActions | None = None
     collection: DealCollection | None = None
+    credits: list[DealCredit] | None = None
     line_items: list[DealLineItem] | None = None
     line_items_version: str | None = None
     open_payment_dues: list[PaymentDue] | None = None
+    payment_terms: DealPaymentTerms | None = None
+    pending_differences: list[PendingDifference] | None = None
 
 
 class DealResponse(BaseModel):
@@ -1304,6 +1385,7 @@ class Activity(BaseModel):
     ticket: dict[str, Any] | None = None
     source: dict[str, Any] | None = None
     content: str | None = None
+    deep_link: str | None = None
     detail: str | None = None
     edited: bool | None = None
     names: dict[str, Any] | None = None
@@ -1710,6 +1792,7 @@ MediaCreateRequest = MediaCreate
 class MediaUsage(BaseModel):
     where: str
     name: str | None = None
+    announcement_id: int | None = None
     article_id: int | None = None
     content_id: int | None = None
     course_id: int | None = None
@@ -1980,6 +2063,7 @@ class PipelineStage(BaseModel):
 class Pipeline(BaseModel):
     id: int
     name: str
+    brand_id: int | None = None
     churn_reason_required: bool | None = None
     churn_reasons: list[PipelineReason] = []
     lost_reasons: list[PipelineReason] = []
@@ -2056,6 +2140,7 @@ class DealLineItemInput(BaseModel):
     discount_value: float | None = None
     excise_duty_type: str | None = None
     excise_duty_value: float | None = None
+    installments: list[DealLineItemInstallment] | None = None
     starts_on: Date | None = None
     ends_on: Date | None = None
     vat_rate: float | None = None
@@ -2108,6 +2193,8 @@ DealUpdateRequest = DealUpdate
 class DealLineItemsReplace(BaseModel):
     base_version: str
     line_items: list[DealLineItemInput]
+    difference_behavior: str | None = None
+    difference_note: str | None = None
     lock_reason: str | None = None
 
 
@@ -2174,6 +2261,7 @@ DealEndRemoveRequest = DealEndRemove
 class PaymentScheduleListResponse(BaseModel):
     data: list[PaymentDue]
     meta: Meta | None = None
+    planned_installments: list[dict[str, Any]] | None = None
 
 
 class PriorAnswerRequest(BaseModel):
@@ -2186,6 +2274,11 @@ class PriorAnswerResponse(BaseModel):
 
 class PaymentDueUpdate(BaseModel):
     external_id: str | int | None = None
+    amount: float | None = None
+    due_on: Date | None = None
+    lock_reason: str | None = None
+    locked: bool | None = None
+    reason: str | None = None
 
 
 PaymentDueUpdateRequest = PaymentDueUpdate
@@ -2495,3 +2588,206 @@ class WebhookResendRangeData(BaseModel):
 
 class WebhookResendRangeResponse(BaseModel):
     data: WebhookResendRangeData
+
+
+# ==========================================
+# NEW MODELS (Sales & Feedback - Dec 2026)
+# ==========================================
+
+
+class DealAutomaticActionsUpdate(BaseModel):
+    enabled: bool
+    reason: str
+    lock_reason: str | None = None
+
+
+DealAutomaticActionsRequest = DealAutomaticActionsUpdate
+
+
+class DealPaymentTermsUpdate(BaseModel):
+    last_day: DealPaymentTermsLastDay | None = None
+    request: DealPaymentTermsRequestRule | None = None
+    note: str | None = None
+    lock_reason: str | None = None
+
+
+DealPaymentTermsRequest = DealPaymentTermsUpdate
+
+
+class DealPaymentTermsData(BaseModel):
+    automatic_actions: DealAutomaticActions | None = None
+    payment_terms: DealPaymentTerms | None = None
+
+
+class DealPaymentTermsResponse(BaseModel):
+    data: DealPaymentTermsData
+
+
+class DealLineEndEarlyCreate(BaseModel):
+    ended_on: Date
+    reason: str
+    difference_behavior: str | None = None
+    lock_reason: str | None = None
+
+
+DealLineEndEarlyRequest = DealLineEndEarlyCreate
+
+
+class DealLineEndEarlyCancel(BaseModel):
+    lock_reason: str | None = None
+
+
+DealLineEndEarlyCancelRequest = DealLineEndEarlyCancel
+
+
+class IdeaStatus(BaseModel):
+    key: str
+    name: str
+
+
+class IdeaTopic(BaseModel):
+    id: int
+    name: str
+
+
+class Idea(BaseModel):
+    id: int
+    title: str
+    type: str
+    body: str | None = None
+    comments: int | None = None
+    votes: int | None = None
+    published: bool | None = None
+    visibility: str | None = None
+    status: IdeaStatus | None = None
+    topic: IdeaTopic | None = None
+    owner_user_id: int | None = None
+    issue_url: str | None = None
+    merged_into_id: int | None = None
+    inserted_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class IdeaResponse(BaseModel):
+    data: Idea
+
+
+class IdeaListResponse(BaseModel):
+    data: list[Idea]
+    meta: Meta | None = None
+
+
+class IdeaCreate(BaseModel):
+    title: str
+    type: str
+    body: str | None = None
+    contact_id: int | None = None
+    topic_id: int | None = None
+
+
+IdeaCreateRequest = IdeaCreate
+
+
+class IdeaUpdate(BaseModel):
+    title: str | None = None
+    type: str | None = None
+    body: str | None = None
+    issue_url: str | None = None
+    owner_user_id: int | None = None
+    topic_id: int | None = None
+    visibility: str | None = None
+
+
+IdeaUpdateRequest = IdeaUpdate
+
+
+class IdeaComment(BaseModel):
+    id: int
+    idea_id: int
+    body: str
+    internal: bool | None = None
+    official: bool | None = None
+    inserted_at: datetime | None = None
+
+
+class IdeaCommentCreate(BaseModel):
+    body: str
+    internal: bool | None = None
+    official: bool | None = None
+
+
+IdeaCommentRequest = IdeaCommentCreate
+
+
+class IdeaCommentResponse(BaseModel):
+    data: IdeaComment
+
+
+class IdeaMergeCreate(BaseModel):
+    target_id: int
+
+
+IdeaMergeRequest = IdeaMergeCreate
+
+
+class IdeaStatusUpdate(BaseModel):
+    status: str
+    notify_followers: bool
+    message: str | None = None
+
+
+IdeaStatusRequest = IdeaStatusUpdate
+
+
+class IdeaTicketLinkCreate(BaseModel):
+    ticket_id: int
+
+
+IdeaTicketLinkRequest = IdeaTicketLinkCreate
+
+
+class IdeaVoteCreate(BaseModel):
+    contact_id: int
+
+
+IdeaVoteRequest = IdeaVoteCreate
+
+
+class Announcement(BaseModel):
+    id: int
+    title: str
+    body: str
+    idea_ids: list[int] = []
+    published_at: datetime | None = None
+    inserted_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class AnnouncementPublishMeta(BaseModel):
+    recipients: int | None = None
+
+
+class AnnouncementResponse(BaseModel):
+    data: Announcement
+    meta: AnnouncementPublishMeta | None = None
+
+
+class AnnouncementListResponse(BaseModel):
+    data: list[Announcement]
+    meta: Meta | None = None
+
+
+class AnnouncementCreate(BaseModel):
+    title: str
+    body: str
+    idea_ids: list[int] | None = None
+
+
+AnnouncementCreateRequest = AnnouncementCreate
+
+
+class IdeaPublishRequest(BaseModel):
+    send_emails: bool
+
+
+AnnouncementPublish = IdeaPublishRequest

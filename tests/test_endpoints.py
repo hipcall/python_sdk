@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -8,12 +8,24 @@ from hipcall_sdk.models import (
     ActivityCreate,
     AnnouncementCallCreate,
     AnnouncementCallTts,
+    AnnouncementCreate,
     CallDealUpdate,
     CommentCreate,
     ContactCreate,
     CustomerPortalSessionCreate,
+    DealAutomaticActionsUpdate,
     DealCreate,
+    DealLineEndEarlyCreate,
+    DealPaymentTermsLastDay,
+    DealPaymentTermsUpdate,
     DispositionUpdate,
+    IdeaCommentCreate,
+    IdeaCreate,
+    IdeaMergeCreate,
+    IdeaPublishRequest,
+    IdeaStatusUpdate,
+    IdeaTicketLinkCreate,
+    IdeaVoteCreate,
     KnowledgeBaseArticleSubmit,
     SipConnectionCreate,
     SpeedDialCreate,
@@ -559,3 +571,176 @@ def test_webhook_endpoints_and_from_alias():
     sent_json = resend_session.calls[0][2]["json"]
     assert "from" in sent_json and "from_" not in sent_json
     assert sent_json["type"] == "call.ended"
+
+
+def test_deal_payment_terms_automatic_actions_and_line_early_end():
+    terms_payload = {
+        "data": {
+            "automatic_actions": {
+                "enabled": False,
+                "follows_deal_id": None,
+                "off_since": "2026-12-14T10:42:00Z",
+                "reason": "Public body pays late",
+            },
+            "payment_terms": {
+                "last_day": {"mode": "day_of_month", "day": 5},
+                "request": None,
+            },
+        }
+    }
+    auto_session = FakeSession(payload=terms_payload)
+    auto_res = make_client(auto_session).set_deal_automatic_actions(
+        10,
+        DealAutomaticActionsUpdate(enabled=False, reason="Public body pays late"),
+    )
+    assert auto_session.calls[0][:2] == (
+        "PUT",
+        f"{BASE}/api/v3/deals/10/automatic-actions",
+    )
+    assert auto_res.data.automatic_actions.enabled is False
+
+    terms_session = FakeSession(payload=terms_payload)
+    terms_res = make_client(terms_session).set_deal_payment_terms(
+        10,
+        DealPaymentTermsUpdate(
+            last_day=DealPaymentTermsLastDay(mode="day_of_month", day=5),
+            note="Clause 6.2",
+        ),
+    )
+    assert terms_session.calls[0][:2] == (
+        "PUT",
+        f"{BASE}/api/v3/deals/10/payment-terms",
+    )
+    assert terms_res.data.payment_terms.last_day.day == 5
+
+    end_session = FakeSession(payload={"data": {"id": 10, "name": "Acme"}})
+    make_client(end_session).end_deal_line_early(
+        10,
+        7,
+        DealLineEndEarlyCreate(ended_on=date(2027, 1, 15), reason="No longer needed"),
+    )
+    assert end_session.calls[0][:2] == (
+        "POST",
+        f"{BASE}/api/v3/deals/10/line-items/7/end-early",
+    )
+
+    cancel_session = FakeSession(payload={"data": {"id": 10, "name": "Acme"}})
+    make_client(cancel_session).cancel_deal_line_early_end(10, 7)
+    assert cancel_session.calls[0] == (
+        "POST",
+        f"{BASE}/api/v3/deals/10/line-items/7/end-early/cancel",
+        {"json": {}},
+    )
+
+
+def test_feedback_ideas_and_announcements():
+    idea_data = {
+        "id": 42,
+        "title": "Export calls to Excel",
+        "type": "feature",
+        "body": "A button on the call list.",
+        "votes": 12,
+        "status": {"key": "planned", "name": "Planned"},
+    }
+
+    list_session = FakeSession(
+        payload={"data": [idea_data], "meta": {"count": 1, "limit": 20, "offset": 0}}
+    )
+    ideas = make_client(list_session).get_ideas(
+        q="excel", type="feature", status="planned", topic_id=3, sort="votes"
+    )
+    assert ideas.data[0].id == 42
+    assert list_session.calls[0][2]["params"] == {
+        "limit": 20,
+        "offset": 0,
+        "q": "excel",
+        "type": "feature",
+        "status": "planned",
+        "topic_id": 3,
+        "sort": "votes",
+    }
+
+    create_session = FakeSession(status=201, payload={"data": idea_data})
+    created = make_client(create_session).create_idea(
+        IdeaCreate(title="Export calls to Excel", type="feature", contact_id=1201)
+    )
+    assert created.data.title == "Export calls to Excel"
+
+    comment_session = FakeSession(
+        status=201,
+        payload={
+            "data": {
+                "id": 1,
+                "idea_id": 42,
+                "body": "Looking at it.",
+                "official": True,
+                "internal": False,
+            }
+        },
+    )
+    comment = make_client(comment_session).create_idea_comment(
+        42, IdeaCommentCreate(body="Looking at it.", official=True)
+    )
+    assert comment.data.official is True
+
+    for method_call, expected_verb, expected_path in [
+        (
+            lambda c: c.merge_idea(42, IdeaMergeCreate(target_id=17)),
+            "POST",
+            "/api/v3/ideas/42/merge",
+        ),
+        (
+            lambda c: c.set_idea_status(
+                42, IdeaStatusUpdate(status="planned", notify_followers=True)
+            ),
+            "POST",
+            "/api/v3/ideas/42/status",
+        ),
+        (
+            lambda c: c.link_idea_ticket(42, IdeaTicketLinkCreate(ticket_id=5531)),
+            "POST",
+            "/api/v3/ideas/42/tickets",
+        ),
+        (
+            lambda c: c.unlink_idea_ticket(42, 5531),
+            "DELETE",
+            "/api/v3/ideas/42/tickets/5531",
+        ),
+        (
+            lambda c: c.vote_idea(42, IdeaVoteCreate(contact_id=1201)),
+            "POST",
+            "/api/v3/ideas/42/votes",
+        ),
+    ]:
+        s = FakeSession(payload={"data": idea_data})
+        res = method_call(make_client(s))
+        assert res.data.id == 42
+        assert s.calls[0][:2] == (expected_verb, f"{BASE}{expected_path}")
+
+    ann_data = {
+        "id": 9,
+        "title": "Excel export is here",
+        "body": "You asked, we shipped.",
+        "idea_ids": [42],
+    }
+    ann_create_session = FakeSession(status=201, payload={"data": ann_data})
+    ann = make_client(ann_create_session).create_idea_announcement(
+        AnnouncementCreate(
+            title="Excel export is here",
+            body="You asked, we shipped.",
+            idea_ids=[42],
+        )
+    )
+    assert ann.data.id == 9
+
+    ann_pub_session = FakeSession(
+        payload={"data": ann_data, "meta": {"recipients": 12}}
+    )
+    pub = make_client(ann_pub_session).publish_idea_announcement(
+        9, IdeaPublishRequest(send_emails=True)
+    )
+    assert pub.meta.recipients == 12
+    assert ann_pub_session.calls[0][:2] == (
+        "POST",
+        f"{BASE}/api/v3/idea-announcements/9/publish",
+    )
