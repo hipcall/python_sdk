@@ -1,0 +1,55 @@
+name: Test & Code Coverage
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: coverage-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    name: Pytest & Coverage Report
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Poetry
+        run: curl -sSL https://install.python-poetry.org | python - -y
+
+      - name: Update PATH
+        run: echo "$HOME/.local/bin" >> $GITHUB_PATH
+
+      - name: Update Poetry configuration
+        run: poetry config virtualenvs.create false
+
+      - name: Install dependencies
+        run: poetry install --sync --no-interaction
+
+      - name: Install pytest-cov
+        run: pip install --no-cache-dir pytest-cov
+
+      - name: Run tests with Cobertura coverage
+        run: poetry run pytest --cov=hipcall_sdk --cov-branch --cov-report=xml:coverage.xml
+
+      - name: Generate & Publish Coverage Table
+        uses: hipcall/github-action-coverage@v1
+        with:
+          cobertura-path: 'coverage.xml'
+          github-token: ${{ github.token }}
+          title: '🐍 Python SDK Code Coverage Report'
+          min-coverage-green: '80'
+          min-coverage-yellow: '60'
