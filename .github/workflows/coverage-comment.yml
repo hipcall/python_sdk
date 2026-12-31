@@ -1,0 +1,74 @@
+# Posts the coverage report produced by "Python CI" as a PR comment.
+#
+# It runs on workflow_run so that it has a write token even for pull requests
+# from forks. It never checks out or runs the pull request's code: it only
+# reads the coverage-report artifact, which is treated as untrusted input.
+name: Coverage comment
+
+on:
+  workflow_run:
+    workflows: ["Python CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    name: Post coverage comment
+    runs-on: ubuntu-latest
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+
+    steps:
+      - name: Download coverage report
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Post or update comment
+        if: steps.download.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          pr="$(head -c 20 pr-number | tr -d '[:space:]')"
+          if ! [[ "$pr" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid PR number in artifact"
+            exit 1
+          fi
+
+          # Only comment on the PR this run was actually for.
+          pr_sha="$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)"
+          if [ "$pr_sha" != "$HEAD_SHA" ]; then
+            echo "PR #$pr head is $pr_sha, run was for $HEAD_SHA; skipping."
+            exit 0
+          fi
+
+          marker="<!-- coverage-report -->"
+          {
+            echo "$marker"
+            echo "### Coverage report"
+            echo
+            cat coverage.md
+            echo
+            echo "<sub>Commit ${HEAD_SHA:0:7} · [CI run]($RUN_URL)</sub>"
+          } > body.md
+
+          comment_id="$(gh api "repos/$REPO/issues/$pr/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" \
+            | head -n 1)"
+
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$comment_id" -F body=@body.md > /dev/null
+            echo "Updated comment $comment_id on PR #$pr"
+          else
+            gh api --method POST "repos/$REPO/issues/$pr/comments" -F body=@body.md > /dev/null
+            echo "Created comment on PR #$pr"
+          fi

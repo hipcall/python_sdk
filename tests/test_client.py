@@ -147,6 +147,11 @@ def test_exception_messages(exc, expected):
     assert str(exc) == expected
 
 
+@pytest.mark.parametrize("content", [{"errors": {"detail": "x"}}, None])
+def test_exception_detail_returns_content(content):
+    assert HipcallAPIException(500, content).detail == content
+
+
 @pytest.mark.parametrize("status_code", [400, 401, 404, 422, 500])
 def test_exception_is_hipcall_api_exception(status_code):
     with pytest.raises(HipcallAPIException) as exc_info:
