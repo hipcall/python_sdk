@@ -19,6 +19,7 @@ aiohttp = "^3.10.9"
 ruff = "^0.6.8"
 pytest = "^8.3.3"
 pytest-asyncio = "^0.24.0"
+pytest-cov = "^6.0"
 
 [tool.poetry.group.docs.dependencies]
 sphinx = "^8.0.2"
@@ -32,3 +33,11 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.ruff]
 target-version = "py312"
+
+[tool.coverage.run]
+source = ["hipcall_sdk"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 99

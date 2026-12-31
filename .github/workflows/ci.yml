@@ -45,8 +45,8 @@ jobs:
       - name: Ruff Check
         run: poetry run ruff check --no-fix
 
-      - name: Pytest
-        run: poetry run pytest
+      - name: Pytest with coverage
+        run: poetry run pytest --cov --cov-report=term-missing
 
       - name: Package project
         run: poetry build

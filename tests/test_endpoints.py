@@ -237,6 +237,30 @@ def test_call_and_bridge_optional_fields():
     }
 
 
+@pytest.mark.asyncio
+async def test_async_call_and_bridge_optional_fields():
+    client = AsyncClient("dummy_api_key")
+    client.session = FakeAsyncSession(payload={"data": {"id": "xyz"}})
+
+    result = await client.call_and_bridge(
+        3,
+        "905326202911",
+        ring_user_first=False,
+        call_masking=False,
+        call_masking_name="Support",
+    )
+
+    verb, url, kwargs = client.session.calls[0]
+    assert (verb, url) == ("POST", f"{BASE}/api/v3/users/3/call")
+    assert kwargs["json"] == {
+        "callee_number": "905326202911",
+        "ring_user_first": False,
+        "call_masking": False,
+        "call_masking_name": "Support",
+    }
+    assert result.data.id == "xyz"
+
+
 @pytest.mark.parametrize("status", [500, 502])
 @pytest.mark.parametrize("text", ["<html>Bad Gateway</html>", ""])
 def test_non_json_error_body_raises_api_exception(status, text):
